@@ -18,7 +18,7 @@ struct SearchTabView: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
+            ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 20) {
                     if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         searchResultsSection

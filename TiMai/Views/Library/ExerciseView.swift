@@ -53,7 +53,7 @@ struct ExerciseView: View {
                     topProgressBar
                     Divider()
 
-                    ScrollView {
+                    ScrollView(.vertical, showsIndicators: true) {
                         VStack(alignment: .leading, spacing: 16) {
                             questionBody(q)
                             if showAnswer || revealedQIDs.contains(q.qid) {
@@ -376,7 +376,7 @@ struct ExerciseView: View {
 
     private var answerCardSheet: some View {
         NavigationView {
-            ScrollView {
+            ScrollView(.vertical, showsIndicators: true) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                     ForEach(Array(questions.enumerated()), id: \.element.qid) { idx, q in
                         let sel = selections[q.qid] ?? []

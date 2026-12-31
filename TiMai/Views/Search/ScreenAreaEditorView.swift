@@ -10,7 +10,7 @@ struct ScreenAreaEditorView: View {
     @State private var showPicker = false
 
     var body: some View {
-        ScrollView {
+        ScrollView(.vertical, showsIndicators: true) {
             VStack(spacing: 16) {
                 Text("设置录屏识题时仅识别屏幕的哪一部分，可大幅提高 OCR 准确率并减少干扰文字。")
                     .font(.footnote)

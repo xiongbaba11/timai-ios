@@ -26,7 +26,12 @@ jobs:
 
       - name: Install XcodeGen
         run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          if curl -fsSL --retry 3 -o /tmp/xcodegen.zip "https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip"; then
+            unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen_bin
+            (cd /tmp/xcodegen_bin/xcodegen && ./install.sh)
+          else
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          fi
           xcodegen --version
 
       - name: Generate Xcode project

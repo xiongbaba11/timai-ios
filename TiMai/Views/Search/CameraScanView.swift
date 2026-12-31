@@ -180,7 +180,7 @@ struct CameraScanView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 16)
                         } else {
-                            ScrollView {
+                            ScrollView(.vertical, showsIndicators: true) {
                                 VStack(spacing: 8) {
                                     ForEach(camera.matches) { match in
                                         QuestionResultCard(match: match, compact: true)

@@ -14,7 +14,7 @@ struct PhotoSearchView: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
+            ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 16) {
                     if let img = selectedImage {
                         Image(uiImage: img)
