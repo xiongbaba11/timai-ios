@@ -81,31 +81,7 @@ struct ExerciseView: View {
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle(typeFilter?.displayName ?? mode.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                HStack(spacing: 12) {
-                    if mode == .mockExam {
-                        Text(formatTime(examSeconds))
-                            .font(.caption.monospacedDigit().weight(.semibold))
-                            .foregroundColor(.accentColor)
-                    } else {
-                        Button {
-                            toggleSortOrder()
-                        } label: {
-                            Image(systemName: sortOrder == .sequential ? "arrow.right.arrow.left" : "shuffle")
-                        }
-                        .accessibilityLabel(sortOrder == .sequential ? "切换为乱序" : "切换为顺序")
-                    }
-
-                    Button {
-                        showAnswerCardSheet = true
-                    } label: {
-                        Image(systemName: "square.grid.3x3")
-                    }
-                    .accessibilityLabel("答题卡")
-                }
-            }
-        }
+        .toolbar(content: { exerciseToolbarContent })
         .onAppear {
             loadQuestions()
             showAnswer = settings.autoShowAnswerInPractice && mode != .mockExam
@@ -374,53 +350,51 @@ struct ExerciseView: View {
         .background(Color(.secondarySystemGroupedBackground))
     }
 
-    private var answerCardSheet: some View {
-        NavigationView {
-            ScrollView(.vertical, showsIndicators: true) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
-                    ForEach(Array(questions.enumerated()), id: \.element.qid) { idx, q in
-                        let sel = selections[q.qid] ?? []
-                        let isCur = idx == currentIndex
-                        let bg: Color = {
-                            if sel.isEmpty { return Color(.tertiarySystemFill) }
-                            return q.isUserSelectionCorrect(sel) ? Color.green.opacity(0.22) : Color.red.opacity(0.22)
-                        }()
-                        Button {
-                            currentIndex = idx
-                            showAnswerCardSheet = false
-                        } label: {
-                            Text("\(idx + 1)")
-                                .font(.subheadline.monospacedDigit().weight(isCur ? .bold : .regular))
-                                .foregroundColor(.primary)
-                                .frame(maxWidth: .infinity, minHeight: 42)
-                                .background(bg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .stroke(isCur ? Color.accentColor : Color.clear, lineWidth: 2)
-                                )
-                        }
-                    }
-                }
-                .padding(16)
-            }
-            .navigationTitle("答题卡")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+    @ToolbarContentBuilder
+    private var exerciseToolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarTrailing) {
+            HStack(spacing: 12) {
                 if mode == .mockExam {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button("交卷") {
-                            showAnswerCardSheet = false
-                            showExamResult = true
-                        }
-                        .font(.body.weight(.semibold))
+                    Text(formatTime(examSeconds))
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundColor(.accentColor)
+                } else {
+                    Button {
+                        toggleSortOrder()
+                    } label: {
+                        Image(systemName: sortOrder == .sequential ? "arrow.right.arrow.left" : "shuffle")
                     }
+                    .accessibilityLabel(sortOrder == .sequential ? "切换为乱序" : "切换为顺序")
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("关闭") { showAnswerCardSheet = false }
+
+                Button {
+                    showAnswerCardSheet = true
+                } label: {
+                    Image(systemName: "square.grid.3x3")
                 }
+                .accessibilityLabel("答题卡")
             }
         }
-        .navigationViewStyle(.stack)
+    }
+
+    private var answerCardSheet: some View {
+        AnswerCardSheetView(
+            questions: questions,
+            selections: selections,
+            currentIndex: currentIndex,
+            isMockExam: mode == .mockExam,
+            onSelect: { idx in
+                currentIndex = idx
+                showAnswerCardSheet = false
+            },
+            onSubmitExam: {
+                showAnswerCardSheet = false
+                showExamResult = true
+            },
+            onClose: {
+                showAnswerCardSheet = false
+            }
+        )
     }
 
     // MARK: - Actions
@@ -628,5 +602,69 @@ private struct OptionButtonRow: View {
             )
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct AnswerCardSheetView: View {
+    let questions: [QuestionItem]
+    let selections: [String: Set<String>]
+    let currentIndex: Int
+    let isMockExam: Bool
+    let onSelect: (Int) -> Void
+    let onSubmitExam: () -> Void
+    let onClose: () -> Void
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 6)
+
+    var body: some View {
+        NavigationView {
+            ScrollView(.vertical, showsIndicators: true) {
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(0..<questions.count, id: \.self) { idx in
+                        cellButton(index: idx, question: questions[idx])
+                    }
+                }
+                .padding(16)
+            }
+            .navigationTitle("答题卡")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(content: { cardToolbar })
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func cellButton(index idx: Int, question q: QuestionItem) -> some View {
+        let sel = selections[q.qid] ?? []
+        let isCur = idx == currentIndex
+        let bg: Color = sel.isEmpty
+            ? Color(.tertiarySystemFill)
+            : (q.isUserSelectionCorrect(sel) ? Color.green.opacity(0.22) : Color.red.opacity(0.22))
+
+        return Button {
+            onSelect(idx)
+        } label: {
+            Text("\(idx + 1)")
+                .font(isCur ? .subheadline.monospacedDigit().bold() : .subheadline.monospacedDigit())
+                .foregroundColor(.primary)
+                .frame(maxWidth: .infinity, minHeight: 42)
+                .background(bg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(isCur ? Color.accentColor : Color.clear, lineWidth: 2)
+                )
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var cardToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarLeading) {
+            if isMockExam {
+                Button("交卷", action: onSubmitExam)
+                    .font(.body.weight(.semibold))
+            }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("关闭", action: onClose)
+        }
     }
 }
