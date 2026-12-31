@@ -1,0 +1,154 @@
+name: TiMai
+options:
+  bundleIdPrefix: io.xiongbaba
+  deploymentTarget:
+    iOS: "15.4"
+  xcodeVersion: "15.0"
+  generateEmptyDirectories: false
+  developmentLanguage: zh-Hans
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.4"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+    ENABLE_BITCODE: "NO"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"
+    CLANG_ENABLE_MODULES: "YES"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    DEAD_CODE_STRIPPING: "YES"
+
+targets:
+  TiMai:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.4"
+    sources:
+      - path: TiMai
+        excludes:
+          - "**/*.md"
+      - path: Shared
+      - path: Intents/TiMaiIntents.intentdefinition
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.xiongbaba.timai
+        PRODUCT_NAME: TiMai
+        INFOPLIST_FILE: TiMai/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Entitlements/TiMai.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INTENTS_CODEGEN_LANGUAGE: Swift
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    dependencies:
+      - target: TiMaiScreen
+        embed: true
+        codeSign: false
+      - target: TiMaiIntent
+        embed: true
+        codeSign: false
+      - sdk: libsqlite3.tbd
+      - sdk: AVKit.framework
+      - sdk: AVFoundation.framework
+      - sdk: Vision.framework
+      - sdk: ReplayKit.framework
+      - sdk: Network.framework
+      - sdk: Intents.framework
+      - sdk: PDFKit.framework
+      - sdk: PhotosUI.framework
+      - sdk: Security.framework
+      - sdk: Compression.framework
+      - sdk: UserNotifications.framework
+      - sdk: CoreImage.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+      - sdk: CoreText.framework
+
+  TiMaiScreen:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.4"
+    sources:
+      - path: TiMaiScreen
+      - path: Shared/AppGroupConstants.swift
+      - path: Shared/SocketFrameProtocol.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.xiongbaba.timai.screen
+        PRODUCT_NAME: TiMaiScreen
+        INFOPLIST_FILE: TiMaiScreen/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Entitlements/TiMaiScreen.entitlements
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+    dependencies:
+      - sdk: ReplayKit.framework
+      - sdk: Network.framework
+      - sdk: CoreImage.framework
+      - sdk: CoreVideo.framework
+      - sdk: CoreMedia.framework
+
+  TiMaiIntent:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.4"
+    sources:
+      - path: TiMaiIntent
+      - path: Shared
+      - path: Intents/TiMaiIntents.intentdefinition
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.xiongbaba.timai.intent
+        PRODUCT_NAME: TiMaiIntent
+        INFOPLIST_FILE: TiMaiIntent/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Entitlements/TiMaiIntent.entitlements
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        INTENTS_CODEGEN_LANGUAGE: Swift
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+    dependencies:
+      - sdk: libsqlite3.tbd
+      - sdk: Intents.framework
+      - sdk: Vision.framework
+      - sdk: Network.framework
+      - sdk: CoreImage.framework
+      - sdk: CoreGraphics.framework
+
+  TiMaiTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "15.4"
+    sources:
+      - path: TiMaiTests
+      - path: Shared
+      - path: TiMai/Services/MiniZip.swift
+      - path: TiMai/Services/QuestionImportParser.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.xiongbaba.timai.tests
+        PRODUCT_NAME: TiMaiTests
+        GENERATE_INFOPLIST_FILE: "YES"
+    dependencies:
+      - sdk: libsqlite3.tbd
+      - sdk: Compression.framework
+      - sdk: Vision.framework
+      - sdk: Network.framework
+
+schemes:
+  TiMai:
+    build:
+      targets:
+        TiMai: all
+        TiMaiScreen: all
+        TiMaiIntent: all
+        TiMaiTests: [test]
+    test:
+      config: Debug
+      targets:
+        - TiMaiTests
+    archive:
+      config: Release

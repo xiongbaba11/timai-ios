@@ -1,0 +1,135 @@
+name: Build TiMai IPA (TrollStore)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-package:
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          echo "Available Xcodes:"
+          ls -d /Applications/Xcode*.app || true
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+          ls -la TiMai.xcodeproj
+
+      - name: Run unit tests on iOS Simulator
+        run: |
+          SIM_DEST="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          candidates = []
+          for runtime, devs in data.items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      candidates.append((runtime, d["name"], d["udid"]))
+          candidates.sort(reverse=True)
+          print(f"id={candidates[0][2]}")
+          ')"
+          echo "Using simulator destination: $SIM_DEST"
+          xcodebuild test \
+            -project TiMai.xcodeproj \
+            -scheme TiMai \
+            -configuration Debug \
+            -destination "$SIM_DEST" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            ONLY_ACTIVE_ARCH=YES
+
+      - name: Build unsigned Release iphoneos .app
+        run: |
+          rm -rf build
+          xcodebuild build \
+            -project TiMai.xcodeproj \
+            -scheme TiMai \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Ad-hoc sign with TrollStore entitlements (inside-out) & package IPA
+        run: |
+          APP_SRC="build/DerivedData/Build/Products/Release-iphoneos/TiMai.app"
+          test -d "$APP_SRC"
+          rm -rf build/Payload build/dist
+          mkdir -p build/Payload build/dist
+          cp -R "$APP_SRC" build/Payload/TiMai.app
+
+          APP="build/Payload/TiMai.app"
+          SCREEN_APPEX="$APP/PlugIns/TiMaiScreen.appex"
+          INTENT_APPEX="$APP/PlugIns/TiMaiIntent.appex"
+
+          # Verify both extensions were embedded
+          test -d "$SCREEN_APPEX"
+          test -d "$INTENT_APPEX"
+
+          # Sign extensions first (inside-out) with matching App Group entitlements
+          codesign --force --sign - --entitlements Entitlements/TiMaiScreen.entitlements --timestamp=none "$SCREEN_APPEX"
+          codesign --force --sign - --entitlements Entitlements/TiMaiIntent.entitlements --timestamp=none "$INTENT_APPEX"
+
+          # Sign main app bundle
+          codesign --force --sign - --entitlements Entitlements/TiMai.entitlements --timestamp=none "$APP"
+
+          echo "=== Verify TiMaiScreen Entitlements ==="
+          codesign -d --entitlements :- "$SCREEN_APPEX"
+          echo "=== Verify TiMaiIntent Entitlements ==="
+          codesign -d --entitlements :- "$INTENT_APPEX"
+          echo "=== Verify TiMai App Entitlements ==="
+          codesign -d --entitlements :- "$APP"
+
+          IPA_NAME="TiMai-1.0.0-iOS15.4-TrollStore.ipa"
+          (cd build && zip -qry "dist/$IPA_NAME" Payload)
+          ls -lh "build/dist/$IPA_NAME"
+          unzip -l "build/dist/$IPA_NAME" | head -n 50
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TiMai-1.0.0-iOS15.4-TrollStore
+          path: build/dist/TiMai-1.0.0-iOS15.4-TrollStore.ipa
+          if-no-files-found: error
+
+      - name: Publish GitHub Release v1.0.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: 题脉 TiMai v1.0.0 (iOS 15.4+ TrollStore)
+          body: |
+            纯原生 SwiftUI 净室重构版，严格遵循 Apple HIG，支持 iOS 15.4+ 巨魔（TrollStore）直接安装。
+
+            - 零广告、零埋点、无需登录、全功能免费
+            - 离线 Apple Vision OCR（拍照扫描 / 相册识图 / 录屏画中画悬浮 / Siri 快捷指令）
+            - 纯 Swift SQLite3 共享题库 + 倒排索引 + LCS 模糊匹配
+            - 支持 TXT / XLSX / CSV / JSON / DOCX 导入与 `.timaibak` 本地备份恢复
+            - 可选 BYOK AI 增强（默认关闭，填写 OpenAI 兼容 API Key 后启用）
+          files: build/dist/TiMai-1.0.0-iOS15.4-TrollStore.ipa
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
