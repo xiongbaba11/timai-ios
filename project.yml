@@ -63,7 +63,7 @@ targets:
       - sdk: PDFKit.framework
       - sdk: PhotosUI.framework
       - sdk: Security.framework
-      - sdk: Compression.framework
+      - sdk: libcompression.tbd
       - sdk: UserNotifications.framework
       - sdk: CoreImage.framework
       - sdk: CoreMedia.framework
@@ -134,7 +134,7 @@ targets:
         GENERATE_INFOPLIST_FILE: "YES"
     dependencies:
       - sdk: libsqlite3.tbd
-      - sdk: Compression.framework
+      - sdk: libcompression.tbd
       - sdk: Vision.framework
       - sdk: Network.framework
 

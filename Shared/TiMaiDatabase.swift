@@ -520,7 +520,7 @@ public final class TiMaiDatabase {
 
     public func clearAllExplanations() {
         guard !readOnly else { return }
-        queue.sync {
+        _ = queue.sync {
             executeSQL("DELETE FROM explanations;")
         }
     }
