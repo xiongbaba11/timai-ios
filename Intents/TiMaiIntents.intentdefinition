@@ -177,30 +177,38 @@
 						<false/>
 					</dict>
 				</array>
+				<key>INIntentResponseLastParameterTag</key>
+				<integer>2</integer>
+				<key>INIntentResponseOutput</key>
+				<string>answer</string>
 				<key>INIntentResponseParameters</key>
 				<array>
 					<dict>
-						<key>INIntentParameterDisplayName</key>
+						<key>INIntentResponseParameterDisplayName</key>
 						<string>答案</string>
-						<key>INIntentParameterDisplayNameID</key>
+						<key>INIntentResponseParameterDisplayNameID</key>
 						<string>tmRAnsN</string>
-						<key>INIntentParameterName</key>
-						<string>answer</string>
-						<key>INIntentParameterTag</key>
+						<key>INIntentResponseParameterDisplayPriority</key>
 						<integer>1</integer>
-						<key>INIntentParameterType</key>
+						<key>INIntentResponseParameterName</key>
+						<string>answer</string>
+						<key>INIntentResponseParameterTag</key>
+						<integer>1</integer>
+						<key>INIntentResponseParameterType</key>
 						<string>String</string>
 					</dict>
 					<dict>
-						<key>INIntentParameterDisplayName</key>
+						<key>INIntentResponseParameterDisplayName</key>
 						<string>错误信息</string>
-						<key>INIntentParameterDisplayNameID</key>
+						<key>INIntentResponseParameterDisplayNameID</key>
 						<string>tmRErrN</string>
-						<key>INIntentParameterName</key>
-						<string>error</string>
-						<key>INIntentParameterTag</key>
+						<key>INIntentResponseParameterDisplayPriority</key>
 						<integer>2</integer>
-						<key>INIntentParameterType</key>
+						<key>INIntentResponseParameterName</key>
+						<string>error</string>
+						<key>INIntentResponseParameterTag</key>
+						<integer>2</integer>
+						<key>INIntentResponseParameterType</key>
 						<string>String</string>
 					</dict>
 				</array>
