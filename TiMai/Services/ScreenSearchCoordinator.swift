@@ -166,15 +166,18 @@ public final class ScreenSearchCoordinator: ObservableObject {
 
     // MARK: - Loopback TCP Receiving
 
-    private func handleIncomingConnection(_ connection: NWConnection) {
-        Task { @MainActor in self.isBroadcastConnected = true }
-        var recvBuffer = Data()
+    private nonisolated func handleIncomingConnection(_ connection: NWConnection) {
+        Task { @MainActor [weak self] in self?.isBroadcastConnected = true }
+        final class StreamState {
+            var buffer = Data()
+        }
+        let stream = StreamState()
 
         func receiveNext() {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 262_144) { [weak self] data, _, isComplete, error in
                 if let data = data, !data.isEmpty {
-                    recvBuffer.append(data)
-                    let frames = SocketFrameProtocol.decodeStream(&recvBuffer)
+                    stream.buffer.append(data)
+                    let frames = SocketFrameProtocol.decodeStream(&stream.buffer)
                     for frame in frames {
                         self?.handleDecodedFrame(frame)
                     }
@@ -189,32 +192,35 @@ public final class ScreenSearchCoordinator: ObservableObject {
 
         connection.stateUpdateHandler = { [weak self] state in
             if case .cancelled = state {
-                Task { @MainActor in self?.isBroadcastConnected = false }
+                Task { @MainActor [weak self] in self?.isBroadcastConnected = false }
             }
         }
         connection.start(queue: listenerQueue)
         receiveNext()
     }
 
-    private func handleDecodedFrame(_ frame: SocketFrame) {
+    private nonisolated func handleDecodedFrame(_ frame: SocketFrame) {
         switch frame.type {
         case .jpegFrame:
-            Task { @MainActor in
-                self.frameCount += 1
-                self.processJPEGFrame(frame.payload)
+            let payload = frame.payload
+            Task { @MainActor [weak self] in
+                self?.frameCount += 1
+                self?.processJPEGFrame(payload)
             }
         case .quickResultJSON:
             if let payload = try? JSONDecoder().decode(QuickSearchPayload.self, from: frame.payload) {
-                Task { @MainActor in
-                    guard let settings = self.settings else { return }
-                    self.lastRecognizedText = payload.query
+                let query = payload.query
+                let summary = payload.answerSummary
+                Task { @MainActor [weak self] in
+                    guard let self = self, let settings = self.settings else { return }
+                    self.lastRecognizedText = query
                     PiPManager.shared.updateContent(
-                        question: payload.query,
-                        answer: payload.answerSummary,
+                        question: query,
+                        answer: summary,
                         style: settings.pipStyle
                     )
                     if settings.outputMode == .notification {
-                        self.postLocalNotification(title: payload.query, body: payload.answerSummary)
+                        self.postLocalNotification(title: query, body: summary)
                     }
                 }
             }
@@ -228,19 +234,15 @@ public final class ScreenSearchCoordinator: ObservableObject {
     public func processJPEGFrame(_ jpegData: Data) {
         guard !isProcessingFrame,
               let db = database,
-              let engine = searchEngine,
-              let settings = settings else { return }
+              searchEngine != nil,
+              settings != nil else { return }
 
         isProcessingFrame = true
         let cropRect = db.fetchScreenArea().normalizedRect
-        let allowed = settings.selectedBankIDs
-        let topN = settings.scanResultCount
-        let outputMode = settings.outputMode
-        let pipStyle = settings.pipStyle
 
         ocrQueue.async { [weak self] in
             defer {
-                Task { @MainActor in self?.isProcessingFrame = false }
+                Task { @MainActor [weak self] in self?.isProcessingFrame = false }
             }
             guard let ocr = try? VisionOCRService.recognizeText(
                 imageData: jpegData,
@@ -251,18 +253,22 @@ public final class ScreenSearchCoordinator: ObservableObject {
                 return
             }
 
-            let normalized = String(TiMaiTokenizer.normalizeForMatch(ocr.text))
-            Task { @MainActor in
-                guard let self = self else { return }
+            let recognized = ocr.text
+            let normalized = String(TiMaiTokenizer.normalizeForMatch(recognized))
+            Task { @MainActor [weak self] in
+                guard let self = self,
+                      let engine = self.searchEngine,
+                      let settings = self.settings else { return }
                 // Avoid spamming identical frames
                 if normalized == self.lastProcessedNormalized { return }
                 self.lastProcessedNormalized = normalized
-                self.lastRecognizedText = ocr.text
+                self.lastRecognizedText = recognized
 
+                let allowed = settings.selectedBankIDs
                 let matches = engine.search(
-                    query: ocr.text,
+                    query: recognized,
                     allowedBankIDs: allowed.isEmpty ? nil : allowed,
-                    topN: topN
+                    topN: settings.scanResultCount
                 )
                 self.lastMatches = matches
                 if let top = matches.first {
@@ -272,16 +278,16 @@ public final class ScreenSearchCoordinator: ObservableObject {
                     PiPManager.shared.updateContent(
                         question: top.item.question,
                         answer: ansText,
-                        style: pipStyle
+                        style: settings.pipStyle
                     )
-                    if outputMode == .notification {
+                    if settings.outputMode == .notification {
                         self.postLocalNotification(title: top.item.question, body: ansText)
                     }
                 } else {
                     PiPManager.shared.updateContent(
-                        question: ocr.text,
+                        question: recognized,
                         answer: "本地题库未匹配到结果",
-                        style: pipStyle
+                        style: settings.pipStyle
                     )
                 }
             }
