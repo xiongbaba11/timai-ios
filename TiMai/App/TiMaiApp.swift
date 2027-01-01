@@ -18,9 +18,19 @@ struct TiMaiApp: App {
 
 struct RootTabView: View {
     @EnvironmentObject private var appState: AppState
+    @ObservedObject private var pipManager = PiPManager.shared
 
     var body: some View {
         ZStack(alignment: .top) {
+            // In-bounds PiP host layer mounted strictly only while user-initiated PiP session is active
+            if pipManager.isSessionPrepared {
+                PiPHostLayerView(manager: pipManager)
+                    .frame(width: 160, height: 60)
+                    .opacity(0.01)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+
             TabView(selection: $appState.selectedTab) {
                 SearchTabView()
                     .tabItem {

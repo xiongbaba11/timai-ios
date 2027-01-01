@@ -7,16 +7,30 @@ import CoreVideo
 import ImageIO
 import UniformTypeIdentifiers
 
+/// iOS 15.4 safe ReplayKit Broadcast Upload Extension.
+/// - Software CIContext (ZERO GPU/Metal contention with foreground apps).
+/// - Never blocks `processSampleBuffer`: drops frames when busy or within throttle window.
+/// - Offloads downscaling & JPEG encoding to a `.utility` serial queue with strict autoreleasepool.
+/// - 3-second backoff on loopback TCP reconnects.
 final class SampleHandler: RPBroadcastSampleHandler {
-    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
-    private let sendQueue = DispatchQueue(label: "io.xiongbaba.timai.screen.send")
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: true])
+    private let encodeQueue = DispatchQueue(label: "io.xiongbaba.timai.screen.encode", qos: .utility)
+    private let sendQueue = DispatchQueue(label: "io.xiongbaba.timai.screen.send", qos: .utility)
+    private let stateLock = NSLock()
+
     private var connection: NWConnection?
     private var isConnected = false
-    private var lastFrameTimestamp: TimeInterval = 0
     private var isConnecting = false
+    private var lastConnectAttempt: TimeInterval = 0
+
+    private var lastFrameTimestamp: TimeInterval = 0
+    private var isEncoding = false
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
+        stateLock.lock()
         lastFrameTimestamp = 0
+        isEncoding = false
+        stateLock.unlock()
         connectLoopbackIfNeeded()
         AppGroupConstants.sharedDefaults.set(Date().timeIntervalSince1970, forKey: AppGroupConstants.DefaultsKey.broadcastLastActive)
     }
@@ -41,27 +55,48 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard sampleBufferType == .video else { return }
 
         let now = Date().timeIntervalSince1970
-        let interval = currentThrottleInterval()
-        guard now - lastFrameTimestamp >= interval else { return }
-        lastFrameTimestamp = now
+        let interval = max(1.0, currentThrottleInterval())
 
-        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-
-        autoreleasepool {
-            guard let jpegData = encodeJPEG(from: pixelBuffer, maxDimension: 1080, quality: 0.68) else { return }
-            AppGroupConstants.sharedDefaults.set(now, forKey: AppGroupConstants.DefaultsKey.broadcastLastActive)
-            deliverFrame(jpegData)
+        stateLock.lock()
+        guard !isEncoding, now - lastFrameTimestamp >= interval else {
+            stateLock.unlock()
+            return
         }
+        isEncoding = true
+        lastFrameTimestamp = now
+        stateLock.unlock()
+
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+            finishEncoding()
+            return
+        }
+
+        // Dispatch immediately off ReplayKit's callback thread to avoid compositor stalls
+        encodeQueue.async { [weak self, pixelBuffer] in
+            defer { self?.finishEncoding() }
+            guard let self = self else { return }
+            autoreleasepool {
+                guard let jpegData = self.encodeJPEG(from: pixelBuffer, maxDimension: 720, quality: 0.55) else { return }
+                AppGroupConstants.sharedDefaults.set(now, forKey: AppGroupConstants.DefaultsKey.broadcastLastActive)
+                self.deliverFrame(jpegData)
+            }
+        }
+    }
+
+    private func finishEncoding() {
+        stateLock.lock()
+        isEncoding = false
+        stateLock.unlock()
     }
 
     private func currentThrottleInterval() -> TimeInterval {
         let rawPerf = AppGroupConstants.sharedDefaults.object(forKey: AppGroupConstants.DefaultsKey.perfLevel) as? Int ?? 1
         switch rawPerf {
-        case 0: return 0.4
-        case 1: return 0.8
-        case 2: return 1.2
-        case 3: return 1.8
-        default: return 2.5
+        case 0: return 0.8
+        case 1: return 1.2
+        case 2: return 1.8
+        case 3: return 2.5
+        default: return 3.5
         }
     }
 
@@ -88,6 +123,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private func connectLoopbackIfNeeded() {
         sendQueue.async { [weak self] in
             guard let self = self, !self.isConnected, !self.isConnecting else { return }
+            let now = Date().timeIntervalSince1970
+            guard now - self.lastConnectAttempt >= 3.0 else { return }
+            self.lastConnectAttempt = now
+
             guard let port = NWEndpoint.Port(rawValue: AppGroupConstants.localSocketPort) else { return }
             self.isConnecting = true
 

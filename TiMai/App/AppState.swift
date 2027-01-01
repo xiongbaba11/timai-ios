@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import Combine
 
 @MainActor
@@ -36,9 +37,17 @@ public final class AppState: ObservableObject {
         self.reloadAllData()
 
         settings.$pipStyle
-            .debounce(for: .milliseconds(80), scheduler: RunLoop.main)
+            .dropFirst()
+            .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
             .sink { [weak self] style in
-                self?.pipManager.refreshStyle(style)
+                guard let self = self, self.pipManager.isPiPActive else { return }
+                self.pipManager.refreshStyle(style)
+            }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)
+            .sink { [weak self] _ in
+                self?.coordinator.stopAll()
             }
             .store(in: &cancellables)
     }

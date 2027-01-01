@@ -18,7 +18,8 @@ public enum VisionOCRService {
         cgImage: CGImage,
         normalizedCropRect: CGRect? = nil,
         orientation: CGImagePropertyOrientation = .up,
-        accurate: Bool = true
+        accurate: Bool = true,
+        usesCPUOnly: Bool = false
     ) throws -> OCRResult {
         let targetImage: CGImage
         if let crop = normalizedCropRect {
@@ -41,6 +42,7 @@ public enum VisionOCRService {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = accurate ? .accurate : .fast
         request.usesLanguageCorrection = true
+        request.usesCPUOnly = usesCPUOnly
         request.recognitionLanguages = ["zh-Hans", "en-US"]
         request.minimumTextHeight = 0.012
 
@@ -57,12 +59,13 @@ public enum VisionOCRService {
         imageData: Data,
         normalizedCropRect: CGRect? = nil,
         maxDimension: CGFloat = 1600,
-        accurate: Bool = true
+        accurate: Bool = true,
+        usesCPUOnly: Bool = false
     ) throws -> OCRResult {
         guard let cgImage = downscaledCGImage(from: imageData, maxDimension: maxDimension) else {
             return OCRResult(text: "", lineCount: 0)
         }
-        return try recognizeText(cgImage: cgImage, normalizedCropRect: normalizedCropRect, orientation: .up, accurate: accurate)
+        return try recognizeText(cgImage: cgImage, normalizedCropRect: normalizedCropRect, orientation: .up, accurate: accurate, usesCPUOnly: usesCPUOnly)
     }
 
     /// Memory-safe ImageIO thumbnail decode (critical for SiriKit / ReplayKit extension RAM limits).

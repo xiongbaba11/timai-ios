@@ -110,7 +110,7 @@ jobs:
           echo "=== Verify TiMai App Entitlements ==="
           codesign -d --entitlements :- "$APP"
 
-          IPA_NAME="TiMai-1.0.0-iOS15.4-TrollStore.ipa"
+          IPA_NAME="TiMai-1.0.1-iOS15.4-TrollStore.ipa"
           (cd build && zip -qry "dist/$IPA_NAME" Payload)
           ls -lh "build/dist/$IPA_NAME"
           unzip -l "build/dist/$IPA_NAME" | head -n 50
@@ -118,23 +118,22 @@ jobs:
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TiMai-1.0.0-iOS15.4-TrollStore
-          path: build/dist/TiMai-1.0.0-iOS15.4-TrollStore.ipa
+          name: TiMai-1.0.1-iOS15.4-TrollStore
+          path: build/dist/TiMai-1.0.1-iOS15.4-TrollStore.ipa
           if-no-files-found: error
 
-      - name: Publish GitHub Release v1.0.0
+      - name: Publish GitHub Release v1.0.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: 题脉 TiMai v1.0.0 (iOS 15.4+ TrollStore)
+          tag_name: v1.0.1
+          name: 题脉 TiMai v1.0.1 (iOS 15.4+ 稳定修复版)
           body: |
-            纯原生 SwiftUI 净室重构版，严格遵循 Apple HIG，支持 iOS 15.4+ 巨魔（TrollStore）直接安装。
+            紧急修复版：彻底解决 iOS 15.4 切回淘宝等前台 App 时可能卡死无响应的问题。
 
-            - 零广告、零埋点、无需登录、全功能免费
-            - 离线 Apple Vision OCR（拍照扫描 / 相册识图 / 录屏画中画悬浮 / Siri 快捷指令）
-            - 纯 Swift SQLite3 共享题库 + 倒排索引 + LCS 模糊匹配
-            - 支持 TXT / XLSX / CSV / JSON / DOCX 导入与 `.timaibak` 本地备份恢复
-            - 可选 BYOK AI 增强（默认关闭，填写 OpenAI 兼容 API Key 后启用）
-          files: build/dist/TiMai-1.0.0-iOS15.4-TrollStore.ipa
+            修复内容：
+            - **彻底惰性化画中画（PiP）**：启动时不再预创建 `AVSampleBufferDisplayLayer` 与 `AVPictureInPictureController`，并禁用 `canStartPictureInPictureAutomaticallyFromInline`，杜绝切后台触发 SpringBoard/Pegasus 死锁；改用屏幕边界内宿主视图 + 有效 `CMTimebase` + 异步渲染 + 停止彻底销毁。
+            - **消除后台 GPU/Metal 抢占**：ReplayKit 扩展改为纯软件 `CIContext` + 异步 `.utility` 丢帧编码队列；后台录屏与 SiriKit 快捷指令的 Vision OCR 强制 `usesCPUOnly = true`。
+            - **完善生命周期**：相机页切后台自动关灯停止采集；静音保活正确响应 `AVAudioSession` 中断；移除冗余 `keychain-access-groups` 权限。
+          files: build/dist/TiMai-1.0.1-iOS15.4-TrollStore.ipa
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -10,9 +10,5 @@
 	<array>
 		<string>group.io.xiongbaba.timai</string>
 	</array>
-	<key>keychain-access-groups</key>
-	<array>
-		<string>TIMAI00001.io.xiongbaba.timai</string>
-	</array>
 </dict>
 </plist>

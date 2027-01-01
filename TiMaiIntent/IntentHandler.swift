@@ -90,7 +90,7 @@ final class SearchQuestionIntentHandler: NSObject, SearchQuestionIntentHandling 
                 imageData = imgFile.data
             }
             if let data = imageData,
-               let ocr = try? VisionOCRService.recognizeText(imageData: data, maxDimension: 1400, accurate: true) {
+               let ocr = try? VisionOCRService.recognizeText(imageData: data, maxDimension: 1200, accurate: true, usesCPUOnly: true) {
                 return ocr.text.trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }

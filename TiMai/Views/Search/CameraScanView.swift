@@ -4,6 +4,7 @@ import UIKit
 
 struct CameraScanView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var settings: SettingsStore
 
@@ -210,7 +211,18 @@ struct CameraScanView: View {
             }
         }
         .onDisappear {
+            torchOn = false
+            camera.setTorch(false)
             camera.stop()
+        }
+        .onChange(of: scenePhase) { newPhase in
+            if newPhase == .active {
+                camera.start()
+            } else {
+                torchOn = false
+                camera.setTorch(false)
+                camera.stop()
+            }
         }
     }
 

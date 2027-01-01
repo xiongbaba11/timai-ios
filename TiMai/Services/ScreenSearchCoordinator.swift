@@ -18,9 +18,10 @@ public final class ScreenSearchCoordinator: ObservableObject {
     @Published public private(set) var frameCount = 0
 
     private var listener: NWListener?
-    private let listenerQueue = DispatchQueue(label: "io.xiongbaba.timai.listener")
-    private let ocrQueue = DispatchQueue(label: "io.xiongbaba.timai.screenocr", qos: .userInitiated)
+    private let listenerQueue = DispatchQueue(label: "io.xiongbaba.timai.listener", qos: .utility)
+    private let ocrQueue = DispatchQueue(label: "io.xiongbaba.timai.screenocr", qos: .utility)
     private var isProcessingFrame = false
+    private var lastOCRRunTimestamp: TimeInterval = 0
     private var lastProcessedNormalized = ""
     private var observersRegistered = false
 
@@ -129,7 +130,7 @@ public final class ScreenSearchCoordinator: ObservableObject {
             let coord = Unmanaged<ScreenSearchCoordinator>.fromOpaque(obs).takeUnretainedValue()
             Task { @MainActor in
                 coord.isBroadcastConnected = false
-                if let settings = coord.settings {
+                if PiPManager.shared.isPiPActive, let settings = coord.settings {
                     PiPManager.shared.updateContent(
                         question: "录屏识题已结束",
                         answer: "点击关闭悬浮窗，或重新发起录屏。",
@@ -154,11 +155,13 @@ public final class ScreenSearchCoordinator: ObservableObject {
     private func handleDarwinQuickResult() {
         guard let settings = settings, let payload = settings.readQuickResult() else { return }
         lastRecognizedText = payload.query
-        PiPManager.shared.updateContent(
-            question: payload.query,
-            answer: payload.answerSummary,
-            style: settings.pipStyle
-        )
+        if PiPManager.shared.isPiPActive {
+            PiPManager.shared.updateContent(
+                question: payload.query,
+                answer: payload.answerSummary,
+                style: settings.pipStyle
+            )
+        }
         if settings.outputMode == .notification {
             postLocalNotification(title: payload.query, body: payload.answerSummary)
         }
@@ -214,11 +217,13 @@ public final class ScreenSearchCoordinator: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self = self, let settings = self.settings else { return }
                     self.lastRecognizedText = query
-                    PiPManager.shared.updateContent(
-                        question: query,
-                        answer: summary,
-                        style: settings.pipStyle
-                    )
+                    if PiPManager.shared.isPiPActive {
+                        PiPManager.shared.updateContent(
+                            question: query,
+                            answer: summary,
+                            style: settings.pipStyle
+                        )
+                    }
                     if settings.outputMode == .notification {
                         self.postLocalNotification(title: query, body: summary)
                     }
@@ -232,23 +237,28 @@ public final class ScreenSearchCoordinator: ObservableObject {
     // MARK: - OCR + Search Pipeline
 
     public func processJPEGFrame(_ jpegData: Data) {
+        let now = Date().timeIntervalSince1970
         guard !isProcessingFrame,
+              now - lastOCRRunTimestamp >= 1.0,
               let db = database,
               searchEngine != nil,
               settings != nil else { return }
 
         isProcessingFrame = true
+        lastOCRRunTimestamp = now
         let cropRect = db.fetchScreenArea().normalizedRect
 
         ocrQueue.async { [weak self] in
             defer {
                 Task { @MainActor [weak self] in self?.isProcessingFrame = false }
             }
+            // CRITICAL: Force CPU-only Vision OCR in background to prevent iOS 15.4 Metal/GPU contention
             guard let ocr = try? VisionOCRService.recognizeText(
                 imageData: jpegData,
                 normalizedCropRect: cropRect,
-                maxDimension: 1280,
-                accurate: true
+                maxDimension: 960,
+                accurate: true,
+                usesCPUOnly: true
             ), ocr.text.count >= 2 else {
                 return
             }
@@ -275,15 +285,17 @@ public final class ScreenSearchCoordinator: ObservableObject {
                     let ansText = matches.count == 1
                         ? "答案：\(top.item.formattedAnswerDisplay)"
                         : matches.prefix(2).enumerated().map { "\($0.offset + 1). \($0.element.item.answer)" }.joined(separator: "\n")
-                    PiPManager.shared.updateContent(
-                        question: top.item.question,
-                        answer: ansText,
-                        style: settings.pipStyle
-                    )
+                    if PiPManager.shared.isPiPActive {
+                        PiPManager.shared.updateContent(
+                            question: top.item.question,
+                            answer: ansText,
+                            style: settings.pipStyle
+                        )
+                    }
                     if settings.outputMode == .notification {
                         self.postLocalNotification(title: top.item.question, body: ansText)
                     }
-                } else {
+                } else if PiPManager.shared.isPiPActive {
                     PiPManager.shared.updateContent(
                         question: recognized,
                         answer: "本地题库未匹配到结果",

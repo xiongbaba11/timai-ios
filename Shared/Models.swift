@@ -131,21 +131,21 @@ public enum ScanPerfLevel: Int, Codable, CaseIterable, Identifiable {
 
     public var title: String {
         switch self {
-        case .high: return "高（0.4s）"
-        case .highMedium: return "较高（0.8s，默认）"
-        case .medium: return "中（1.2s）"
-        case .lowMedium: return "较低（1.8s）"
-        case .low: return "低（2.5s）"
+        case .high: return "高（0.8s）"
+        case .highMedium: return "较高（1.2s，默认）"
+        case .medium: return "中（1.8s）"
+        case .lowMedium: return "较低（2.5s）"
+        case .low: return "低（3.5s）"
         }
     }
 
     public var intervalSeconds: Double {
         switch self {
-        case .high: return 0.4
-        case .highMedium: return 0.8
-        case .medium: return 1.2
-        case .lowMedium: return 1.8
-        case .low: return 2.5
+        case .high: return 0.8
+        case .highMedium: return 1.2
+        case .medium: return 1.8
+        case .lowMedium: return 2.5
+        case .low: return 3.5
         }
     }
 }

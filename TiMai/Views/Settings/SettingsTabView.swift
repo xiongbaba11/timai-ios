@@ -138,7 +138,7 @@ struct SettingsTabView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("1.0.0 (Build 1)")
+                        Text("1.0.1 (Build 2)")
                             .foregroundColor(.secondary)
                     }
                     HStack {

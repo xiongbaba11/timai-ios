@@ -2,17 +2,34 @@ import Foundation
 import AVFoundation
 
 /// Generates a tiny silent PCM WAV in memory and loops it with `.mixWithOthers`
-/// so ReplayKit screen search & Picture-in-Picture stay alive in the background.
+/// ONLY while user explicitly runs ReplayKit screen search or PiP.
+/// Properly handles AVAudioSession interruptions so other apps (e.g. Taobao video) are never stalled.
 public final class SilentAudioKeeper: NSObject {
     public static let shared = SilentAudioKeeper()
     private var player: AVAudioPlayer?
+    private var shouldBeRunning = false
+    private var interruptionObserver: NSObjectProtocol?
     public private(set) var isRunning = false
 
     private override init() {
         super.init()
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            self?.handleInterruption(note)
+        }
+    }
+
+    deinit {
+        if let obs = interruptionObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
     }
 
     public func start() {
+        shouldBeRunning = true
         guard !isRunning else { return }
         do {
             let session = AVAudioSession.sharedInstance()
@@ -32,10 +49,35 @@ public final class SilentAudioKeeper: NSObject {
     }
 
     public func stop() {
+        shouldBeRunning = false
         player?.stop()
         player = nil
         isRunning = false
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    }
+
+    private func handleInterruption(_ notification: Notification) {
+        guard let info = notification.userInfo,
+              let rawType = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: rawType) else {
+            return
+        }
+        switch type {
+        case .began:
+            player?.pause()
+            isRunning = false
+        case .ended:
+            guard shouldBeRunning else { return }
+            let rawOpt = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let options = AVAudioSession.InterruptionOptions(rawValue: rawOpt)
+            if options.contains(.shouldResume) {
+                try? AVAudioSession.sharedInstance().setActive(true)
+                player?.play()
+                isRunning = player?.isPlaying ?? false
+            }
+        @unknown default:
+            break
+        }
     }
 
     /// Synthesizes a valid 16-bit mono silent WAV buffer (no bundled audio asset needed).
