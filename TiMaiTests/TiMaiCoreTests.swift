@@ -13,6 +13,7 @@ final class TiMaiCoreTests: XCTestCase {
         let bank = QuestionBank(tid: "b1", title: "测试题库")
         let q1 = QuestionItem(qid: "q1", tid: "b1", question: "计算机中 CPU 的中文全称是什么？", options: ["中央处理器", "内存"], answer: "A")
         let q2 = QuestionItem(qid: "q2", tid: "b1", question: "中华人民共和国首都是哪座城市？", options: ["上海", "北京"], answer: "B")
+        XCTAssertEqual(q1.formattedAnswerDisplay, "A. 中央处理器")
 
         let engine = SearchEngine()
         engine.rebuild(banks: [bank], questions: [q1, q2])

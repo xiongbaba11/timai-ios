@@ -81,6 +81,11 @@ struct ExamResultView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("考试结算")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭", action: onExit)
+                }
+            }
         }
         .navigationViewStyle(.stack)
     }

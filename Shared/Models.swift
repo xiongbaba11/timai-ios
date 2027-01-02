@@ -272,7 +272,7 @@ public struct QuestionItem: Identifiable, Codable, Equatable {
             return "\(letter). \(options[idx])"
         }
         if matched.isEmpty { return trimmed }
-        return "\(sorted.joined())  \(matched.joined(separator: " / "))"
+        return matched.joined(separator: " / ")
     }
 }
 

@@ -176,6 +176,7 @@ final class TiMaiUITests: XCTestCase {
             let matchOutput = firstContaining(in: app.staticTexts, substring: "中央处理器")
             scrollToElement(matchOutput, in: app, direction: .down, maxSwipes: 3)
             XCTAssertTrue(matchOutput.waitForExistence(timeout: 6), "Shortcut local test did not match '中央处理器'")
+            app.swipeUp()
 
             attachScreenshot("04_shortcut_guide.png")
 
@@ -259,6 +260,10 @@ final class TiMaiUITests: XCTestCase {
             XCTAssertTrue(backToBankBtn.waitForExistence(timeout: 5), "Could not find '返回题库' button")
             backToBankBtn.tap()
             XCTAssertTrue(app.navigationBars["题库详情"].waitForExistence(timeout: 8), "Failed to return to BankDetailView after exam")
+
+            // Pop BankDetailView back to root Library tab so Phase 5 checks root "题库"
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.navigationBars["题库"].waitForExistence(timeout: 5), "Failed to pop back to root Library tab")
         }
 
         // Phase 4: Settings, Offline AI-OFF & Backup

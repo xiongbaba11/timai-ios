@@ -137,9 +137,6 @@ jobs:
                       dest = unique_dest(sanitize(suggested))
                       shutil.copy2(src_path, dest)
                       copied_src.add(src_path)
-                  else:
-                      shutil.copy2(src_path, os.path.join(out_dir, os.path.basename(src_name)))
-                      copied_src.add(src_path)
 
           # Copy any remaining PNG files not listed in manifest
           for fname in sorted(os.listdir(attach_dir)):

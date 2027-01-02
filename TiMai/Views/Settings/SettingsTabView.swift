@@ -16,7 +16,7 @@ struct SettingsTabView: View {
                 Section("刷题与识别") {
                     Stepper("模拟考试题数：\(settings.examQuestionCount) 题", value: $settings.examQuestionCount, in: 5...200, step: 5)
                     Stepper("扫描显示匹配数：\(settings.scanResultCount) 条", value: $settings.scanResultCount, in: 1...10)
-                    Picker("识别采样频率", selection: $settings.perfLevel) {
+                    Picker("采样频率", selection: $settings.perfLevel) {
                         ForEach(ScanPerfLevel.allCases) { level in
                             Text(level.title).tag(level)
                         }
