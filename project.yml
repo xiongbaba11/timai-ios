@@ -138,6 +138,21 @@ targets:
       - sdk: Vision.framework
       - sdk: Network.framework
 
+  TiMaiUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "15.4"
+    sources:
+      - path: TiMaiUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.xiongbaba.timai.uitests
+        PRODUCT_NAME: TiMaiUITests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: TiMai
+    dependencies:
+      - target: TiMai
+
 schemes:
   TiMai:
     build:
@@ -146,9 +161,11 @@ schemes:
         TiMaiScreen: all
         TiMaiIntent: all
         TiMaiTests: [test]
+        TiMaiUITests: [test]
     test:
       config: Debug
       targets:
         - TiMaiTests
+        - TiMaiUITests
     archive:
       config: Release

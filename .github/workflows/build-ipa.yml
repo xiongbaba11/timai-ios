@@ -39,9 +39,11 @@ jobs:
           xcodegen generate
           ls -la TiMai.xcodeproj
 
-      - name: Run unit tests on iOS Simulator
+      - name: Run unit & UI tests on iOS Simulator
         run: |
-          SIM_DEST="$(xcrun simctl list devices available -j | python3 -c '
+          rm -rf build/TestResults.xcresult build/xcresult-attachments build/screenshots
+          mkdir -p build
+          SIM_UDID="$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           data = json.load(sys.stdin)["devices"]
           candidates = []
@@ -52,21 +54,111 @@ jobs:
                   if d.get("isAvailable") and "iPhone" in d.get("name", ""):
                       candidates.append((runtime, d["name"], d["udid"]))
           candidates.sort(reverse=True)
-          print(f"id={candidates[0][2]}")
+          print(candidates[0][2])
           ')"
-          echo "Using simulator destination: $SIM_DEST"
+          echo "Using simulator UDID: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
           xcodebuild test \
             -project TiMai.xcodeproj \
             -scheme TiMai \
             -configuration Debug \
-            -destination "$SIM_DEST" \
+            -destination "id=$SIM_UDID" \
+            -resultBundlePath build/TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             ONLY_ACTIVE_ARCH=YES
+
+      - name: Export XCUITest screenshots & test summary
+        if: always()
+        run: |
+          mkdir -p build/screenshots build/xcresult-attachments
+          if [ -d build/TestResults.xcresult ]; then
+            xcrun xcresulttool get test-results summary --path build/TestResults.xcresult > build/screenshots/test-summary.json || true
+            xcrun xcresulttool export attachments --path build/TestResults.xcresult --output-path build/xcresult-attachments || true
+            python3 - <<'PY'
+          import json, os, re, shutil
+
+          attach_dir = "build/xcresult-attachments"
+          out_dir = "build/screenshots"
+          manifest_path = os.path.join(attach_dir, "manifest.json")
+          copied_src = set()
+
+          def sanitize(name: str) -> str:
+              base = os.path.basename(name.strip())
+              base = re.sub(r'[<>:"/\\|?*]+', "_", base)
+              if not base.lower().endswith(".png"):
+                  base += ".png"
+              return base
+
+          def unique_dest(name: str) -> str:
+              dest = os.path.join(out_dir, name)
+              if not os.path.exists(dest):
+                  return dest
+              stem, ext = os.path.splitext(name)
+              i = 2
+              while True:
+                  cand = os.path.join(out_dir, f"{stem}_{i}{ext}")
+                  if not os.path.exists(cand):
+                      return cand
+                  i += 1
+
+          def iter_attachments(obj):
+              if isinstance(obj, dict):
+                  if "exportedFileName" in obj:
+                      yield obj
+                  for v in obj.values():
+                      yield from iter_attachments(v)
+              elif isinstance(obj, list):
+                  for item in obj:
+                      yield from iter_attachments(item)
+
+          if os.path.exists(manifest_path):
+              with open(manifest_path, "r", encoding="utf-8") as f:
+                  manifest = json.load(f)
+              for entry in iter_attachments(manifest):
+                  src_name = entry.get("exportedFileName")
+                  if not src_name:
+                      continue
+                  src_path = os.path.join(attach_dir, src_name)
+                  if not os.path.isfile(src_path) or src_path in copied_src:
+                      continue
+                  suggested = entry.get("suggestedHumanReadableName") or entry.get("name") or src_name
+                  # Strip trailing UUID suffixes that xcresulttool sometimes appends before/after .png
+                  suggested = re.sub(r'_\d+_[A-Fa-f0-9-]{8,}\.png$', '.png', suggested)
+                  suggested = re.sub(r'_[A-Fa-f0-9-]{36}\.png$', '.png', suggested)
+                  if src_name.lower().endswith(".png"):
+                      dest = unique_dest(sanitize(suggested))
+                      shutil.copy2(src_path, dest)
+                      copied_src.add(src_path)
+                  else:
+                      shutil.copy2(src_path, os.path.join(out_dir, os.path.basename(src_name)))
+                      copied_src.add(src_path)
+
+          # Copy any remaining PNG files not listed in manifest
+          for fname in sorted(os.listdir(attach_dir)):
+              src_path = os.path.join(attach_dir, fname)
+              if fname.lower().endswith(".png") and os.path.isfile(src_path) and src_path not in copied_src:
+                  shutil.copy2(src_path, unique_dest(fname))
+          PY
+          fi
+          echo "=== Exported Screenshots ==="
+          ls -lh build/screenshots
+          echo "=== Test Summary ==="
+          cat build/screenshots/test-summary.json || true
+
+      - name: Upload UI Test Screenshots & Summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TiMai-UITest-Screenshots
+          path: build/screenshots
+          if-no-files-found: warn
 
       - name: Build unsigned Release iphoneos .app
         run: |
-          rm -rf build
+          rm -rf build/DerivedData build/Payload build/dist
           xcodebuild build \
             -project TiMai.xcodeproj \
             -scheme TiMai \
@@ -123,6 +215,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release v1.0.1
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.1
