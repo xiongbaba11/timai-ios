@@ -124,7 +124,9 @@ struct ExerciseView: View {
                 showExamResult = false
             } onExit: {
                 showExamResult = false
-                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    dismiss()
+                }
             }
         }
     }
@@ -389,7 +391,9 @@ struct ExerciseView: View {
             },
             onSubmitExam: {
                 showAnswerCardSheet = false
-                showExamResult = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showExamResult = true
+                }
             },
             onClose: {
                 showAnswerCardSheet = false
